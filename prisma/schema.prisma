@@ -1,0 +1,321 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ─── Enums ───────────────────────────────────────────────────────────────────
+
+enum UserRole {
+  ADMIN
+  JUDGE_CLERK
+  LAWYER_PROSECUTOR
+  REVIEWER
+}
+
+enum MatterStatus {
+  ACTIVE
+  CLOSED
+  ARCHIVED
+  HOLD
+}
+
+enum Language {
+  ENGLISH
+  AMHARIC
+  BILINGUAL
+}
+
+enum OcrStatus {
+  PENDING
+  PROCESSING
+  COMPLETE
+  FAILED
+  PARTIAL
+}
+
+enum OutputType {
+  SUMMARY
+  ISSUES
+  FACTS_RULES
+  TIMELINE
+  PROOF_MAP
+  WITNESS_QUESTIONS
+  DRAFT
+  REVISION
+  TRANSLATION
+  IRAC
+}
+
+enum FilingStatus {
+  DRAFT
+  VALIDATED
+  SUBMITTED
+  ACKNOWLEDGED
+  FAILED
+}
+
+// ─── Models ──────────────────────────────────────────────────────────────────
+
+model User {
+  id            String    @id @default(cuid())
+  idpId         String    @unique   // External IdP subject identifier
+  email         String    @unique
+  name          String?
+  role          UserRole  @default(REVIEWER)
+  avatarUrl     String?
+  isActive      Boolean   @default(true)
+  lastLoginAt   DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  // Relations
+  auditLogs       AuditLog[]
+  templates       Template[]
+  generatedOutputs GeneratedOutput[]
+  filingPackages  FilingPackage[]
+
+  @@map("users")
+}
+
+model Matter {
+  id          String       @id @default(cuid())
+  cmsId       String?      @unique  // External CMS case ID
+  title       String
+  caseNumber  String?
+  court       String?
+  judge       String?
+  description String?
+  status      MatterStatus @default(ACTIVE)
+  language    Language     @default(BILINGUAL)
+  tags        String[]     @default([])
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+  cmsLastSync DateTime?
+
+  // Relations
+  documents        Document[]
+  generatedOutputs GeneratedOutput[]
+  filingPackages   FilingPackage[]
+  auditLogs        AuditLog[]
+  events           MatterEvent[]
+  parties          Party[]
+  legalHolds       LegalHold[]
+
+  @@map("matters")
+}
+
+model Party {
+  id       String @id @default(cuid())
+  matterId String
+  name     String
+  role     String // plaintiff, defendant, counsel, etc.
+  cmsId    String?
+
+  matter Matter @relation(fields: [matterId], references: [id], onDelete: Cascade)
+
+  @@map("parties")
+}
+
+model MatterEvent {
+  id          String   @id @default(cuid())
+  matterId    String
+  title       String
+  description String?
+  eventDate   DateTime
+  eventType   String   // hearing, deadline, filing, etc.
+  cmsId       String?
+  createdAt   DateTime @default(now())
+
+  matter Matter @relation(fields: [matterId], references: [id], onDelete: Cascade)
+
+  @@map("matter_events")
+}
+
+model Document {
+  id           String    @id @default(cuid())
+  matterId     String
+  filename     String
+  originalName String
+  mimeType     String
+  sizeBytes    Int
+  storageUrl   String    // Vercel Blob URL
+  ocrStatus    OcrStatus @default(PENDING)
+  ocrConfidence Float?   // 0.0 to 1.0
+  language     Language  @default(ENGLISH)
+  pageCount    Int?
+  wordCount    Int?
+  isLowConfidence Boolean @default(false)
+  uploadedBy   String?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  // Relations
+  matter   Matter            @relation(fields: [matterId], references: [id], onDelete: Cascade)
+  segments DocumentSegment[]
+
+  @@map("documents")
+}
+
+model DocumentSegment {
+  id           String   @id @default(cuid())
+  documentId   String
+  citationId   String   @unique // e.g. "DOC-abc123-P-001-S-003"
+  text         String
+  language     Language @default(ENGLISH)
+  pageNumber   Int?
+  sectionTitle String?
+  segmentIndex Int      // order within document
+  pineconeId   String?  // Pinecone vector ID
+  createdAt    DateTime @default(now())
+
+  document Document @relation(fields: [documentId], references: [id], onDelete: Cascade)
+
+  @@index([documentId])
+  @@index([citationId])
+  @@map("document_segments")
+}
+
+model Template {
+  id          String   @id @default(cuid())
+  name        String
+  category    String   // memo, order, letter, submission, clause
+  content     String
+  language    Language @default(ENGLISH)
+  isGlobal    Boolean  @default(false)  // admin-managed vs user
+  createdById String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  createdBy User? @relation(fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@map("templates")
+}
+
+model ClauseLibrary {
+  id        String   @id @default(cuid())
+  title     String
+  content   String
+  language  Language @default(ENGLISH)
+  tags      String[] @default([])
+  isGlobal  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("clause_library")
+}
+
+model GeneratedOutput {
+  id          String     @id @default(cuid())
+  matterId    String
+  createdById String?
+  type        OutputType
+  title       String?
+  content     String     // Full generated text
+  citations   Json       @default("[]")   // Array of {citationId, text, pageNumber}
+  language    Language   @default(ENGLISH)
+  isBilingual Boolean    @default(false)
+  amharicContent String? // If bilingual, the Amharic version
+  consistencyScore Float? // 0.0–1.0 if bilingual consistency checked
+  consistencyWarnings Json @default("[]")
+  modelVersion String?
+  promptVersion String?
+  createdAt   DateTime   @default(now())
+
+  matter    Matter @relation(fields: [matterId], references: [id], onDelete: Cascade)
+  createdBy User?  @relation(fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@index([matterId, type])
+  @@map("generated_outputs")
+}
+
+model FilingPackage {
+  id              String       @id @default(cuid())
+  matterId        String
+  createdById     String?
+  status          FilingStatus @default(DRAFT)
+  title           String
+  filingType      String?      // motion, response, order, etc.
+  documentIds     Json         @default("[]")   // array of Document IDs included
+  outputIds       Json         @default("[]")   // array of GeneratedOutput IDs included
+  metadata        Json         @default("{}")   // case number, party names, filing type
+  validationErrors Json        @default("[]")
+  submittedAt     DateTime?
+  receiptUrl      String?
+  receiptData     Json?        // acknowledgement from e-filing system
+  efilingRefId    String?      // External e-filing reference
+  createdAt       DateTime     @default(now())
+  updatedAt       DateTime     @updatedAt
+
+  matter    Matter @relation(fields: [matterId], references: [id], onDelete: Restrict)
+  createdBy User?  @relation(fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@map("filing_packages")
+}
+
+// Append-only audit log — no update/delete should be performed on this table
+model AuditLog {
+  id           String   @id @default(cuid())
+  userId       String?
+  userEmail    String?
+  matterId     String?
+  action       String   // UPLOAD, EXPORT, SHARE, FILING_SUBMIT, LOGIN, LOGOUT, ADMIN_CHANGE, DELETE_ATTEMPT, etc.
+  resourceType String?  // document, output, filing, matter, user, template
+  resourceId   String?
+  ipAddress    String?
+  userAgent    String?
+  metadata     Json     @default("{}")
+  timestamp    DateTime @default(now())
+
+  user   User?   @relation(fields: [userId], references: [id], onDelete: SetNull)
+  matter Matter? @relation(fields: [matterId], references: [id], onDelete: SetNull)
+
+  @@index([userId])
+  @@index([matterId])
+  @@index([action])
+  @@index([timestamp])
+  @@map("audit_logs")
+}
+
+model LegalHold {
+  id        String   @id @default(cuid())
+  matterId  String
+  reason    String
+  createdBy String
+  createdAt DateTime @default(now())
+  active    Boolean  @default(true)
+
+  matter Matter @relation(fields: [matterId], references: [id], onDelete: Restrict)
+
+  @@map("legal_holds")
+}
+
+model IntegrationConfig {
+  id        String   @id @default(cuid())
+  type      String   @unique   // idp, cms, efiling
+  config    Json     @default("{}")   // encrypted / masked stored config
+  isActive  Boolean  @default(false)
+  updatedAt DateTime @updatedAt
+
+  @@map("integration_configs")
+}
+
+model ProcessingQueue {
+  id         String    @id @default(cuid())
+  type       String    // ocr, index, translate
+  documentId String?
+  status     String    @default("pending")  // pending, processing, done, failed
+  attempts   Int       @default(0)
+  error      String?
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+
+  @@index([status, createdAt])
+  @@map("processing_queue")
+}
