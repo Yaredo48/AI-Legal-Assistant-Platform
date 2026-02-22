@@ -1,0 +1,35 @@
+{
+    "common": {
+        "loading": "Loading...",
+        "error": "An error occurred",
+        "save": "Save",
+        "cancel": "Cancel",
+        "delete": "Delete",
+        "edit": "Edit",
+        "search": "Search",
+        "back": "Back"
+    },
+    "dashboard": {
+        "title": "Legal Matters",
+        "newMatter": "New Matter",
+        "noMatters": "No matters found. Create one to get started."
+    },
+    "matter": {
+        "documents": "Documents",
+        "timeline": "Timeline",
+        "parties": "Parties",
+        "workspace": "Workspace",
+        "status": "Status",
+        "caseNumber": "Case Number",
+        "court": "Court",
+        "judge": "Judge"
+    },
+    "ai": {
+        "summarize": "Summarize",
+        "extract": "Structured Extraction",
+        "draft": "Draft Document",
+        "revise": "Revise Text",
+        "timeline": "Generate Timeline",
+        "translate": "Translate"
+    }
+}

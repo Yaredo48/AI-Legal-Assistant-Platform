@@ -1,0 +1,35 @@
+{
+    "common": {
+        "loading": "በመጫን ላይ...",
+        "error": "ስህተት ተከስቷል",
+        "save": "አስቀምጥ",
+        "cancel": "ሰርዝ",
+        "delete": "አጥፋ",
+        "edit": "አስተካክል",
+        "search": "ፈልግ",
+        "back": "ተመለስ"
+    },
+    "dashboard": {
+        "title": "የህግ ጉዳዮች",
+        "newMatter": "አዲስ ጉዳይ",
+        "noMatters": "ምንም ጉዳዮች አልተገኙም። ለመጀመር አንድ ይፍጠሩ።"
+    },
+    "matter": {
+        "documents": "ሰነዶች",
+        "timeline": "የጊዜ ሰሌዳ",
+        "parties": "ተከራካሪ ወገኖች",
+        "workspace": "የስራ ቦታ",
+        "status": "ሁኔታ",
+        "caseNumber": "የመዝገብ ቁጥር",
+        "court": "ፍርድ ቤት",
+        "judge": "ዳኛ"
+    },
+    "ai": {
+        "summarize": "አጠቃልል",
+        "extract": "መረጃ አውጣ",
+        "draft": "ሰነድ አዘጋጅ",
+        "revise": "አስተካክል",
+        "timeline": "የጊዜ ሰሌዳ አውጣ",
+        "translate": "ተርጉም"
+    }
+}
